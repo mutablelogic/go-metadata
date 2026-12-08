@@ -523,6 +523,19 @@ func Test_Writer_005(t *testing.T) {
 		assert.Equal("Bonjour and Hallo", result[0].PlainText())
 	}
 
+	// A span inside the cue's span is kept in its text, and --> isn't left
+	// in a note by a run of hyphens
+	b.Reset()
+	w, _ = subtitle.NewWriter(&b, subtitle.VTT)
+	assert.NoError(w.Note("one ---> two ----> three"))
+	cue := subtitle.Cue{Start: ms(1000), End: ms(2000), Language: "fr", Text: "Bonjour <lang en>Hello</lang>"}
+	assert.NoError(w.Write(&cue))
+	assert.NoError(w.Close())
+	assert.Equal("WEBVTT\n\nNOTE one -> two -> three\n\n00:00:01.000 --> 00:00:02.000\n<lang fr>Bonjour <lang en>Hello</lang></lang>\n\n", b.String())
+	if result, _ = cues(t, b.String()); assert.Len(result, 1) {
+		assert.Equal(cue, result[0])
+	}
+
 	// SubRip has no notes or language spans
 	b.Reset()
 	w, _ = subtitle.NewWriter(&b, subtitle.SRT)

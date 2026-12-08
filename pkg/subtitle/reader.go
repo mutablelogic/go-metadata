@@ -60,6 +60,9 @@ var reVoice = regexp.MustCompile(`^<v(?:\.[^\s>]*)?\s+([^>]*)>`)
 // after its voice, such as <lang fr> or <lang.loud en-GB>
 var reLanguage = regexp.MustCompile(`^<lang(?:\.[^\s>]*)?\s+([^\s>]+)\s*>`)
 
+// reLanguageTag matches the start and end tags of a WebVTT language span
+var reLanguageTag = regexp.MustCompile(`<lang[\s.>][^>]*>?|</lang\s*>`)
+
 ////////////////////////////////////////////////////////////////////////////////
 // LIFECYCLE
 
@@ -177,19 +180,36 @@ func (r *Reader) finish() *Cue {
 		lines[last] = strings.TrimSuffix(lines[last], "</v>")
 	}
 
-	// A language span is the cue's language, when it's around all its text
-	last := len(lines) - 1
-	if match := reLanguage.FindStringSubmatch(lines[0]); match != nil && strings.HasSuffix(lines[last], "</lang>") && strings.Count(strings.Join(lines, "\n"), "<lang") == 1 {
-		cue.Language = match[1]
-		lines[0] = lines[0][len(match[0]):]
-		lines[last] = strings.TrimSuffix(lines[last], "</lang>")
-	}
+	// A language span is the cue's language, when it's around all its text,
+	// with the spans inside it kept
 	cue.Text = strings.Join(lines, "\n")
+	if match := reLanguage.FindStringSubmatch(cue.Text); match != nil {
+		if inner := cue.Text[len(match[0]):]; closesAtEnd(inner) {
+			cue.Language, cue.Text = match[1], strings.TrimSuffix(inner, "</lang>")
+		}
+	}
 	return cue
 }
 
 ////////////////////////////////////////////////////////////////////////////////
 // PRIVATE FUNCTIONS
+
+// closesAtEnd returns true when the text after a language span's start
+// tag ends with the tag which ends it, so the span is around all of it
+func closesAtEnd(text string) bool {
+	depth := 1
+	for _, loc := range reLanguageTag.FindAllStringIndex(text, -1) {
+		if text[loc[0]+1] == '/' {
+			depth--
+		} else {
+			depth++
+		}
+		if depth == 0 {
+			return loc[1] == len(text) && text[loc[0]:loc[1]] == "</lang>"
+		}
+	}
+	return false
+}
 
 // isBlock returns true when the line starts a WebVTT block which isn't a
 // cue: a NOTE, STYLE or REGION

@@ -93,14 +93,17 @@ func (w *Writer) Write(cue *Cue) error {
 
 // Note writes a comment, between the cues, in WebVTT, as a NOTE, which
 // isn't shown, and which the Reader skips. Its empty lines are left out,
-// as a blank line ends it, and --> is written as ->, which a NOTE can't
-// have. SubRip has no comments, so it isn't written. Returns the first
+// as a blank line ends it, and --> is written as ->, until there's none,
+// which a NOTE can't have. SubRip has no comments, so it isn't written. Returns the first
 // error writing.
 func (w *Writer) Note(text string) error {
 	if w.err != nil || w.format != VTT {
 		return w.err
 	}
-	lines := textLines(strings.ReplaceAll(text, "-->", "->"))
+	for strings.Contains(text, "-->") {
+		text = strings.ReplaceAll(text, "-->", "->")
+	}
+	lines := textLines(text)
 	if len(lines) == 0 {
 		return nil
 	}
