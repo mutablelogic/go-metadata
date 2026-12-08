@@ -4,6 +4,7 @@ import (
 	"io"
 	"strings"
 	"time"
+	"unicode/utf8"
 )
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -109,11 +110,11 @@ func (j *Joiner) Close() error {
 
 // joins returns true when the cue, with its text, joins the cue being
 // joined: when it's spoken by the same speaker, without a pause, and the
-// joined cue isn't too long, and hasn't too much text
+// joined cue isn't too long, and hasn't too many characters
 func (j *Joiner) joins(cue *Cue, text string) bool {
-	length := len(text)
+	length := utf8.RuneCountInString(text)
 	for _, t := range j.text {
-		length += len(t) + 1
+		length += utf8.RuneCountInString(t) + 1
 	}
 	return cue.Speaker == j.cue.Speaker &&
 		cue.Start-j.cue.End < j.Pause &&
@@ -130,7 +131,7 @@ func (j *Joiner) flush() error {
 	cue := j.cue
 	label := 0
 	if cue.Speaker != "" && j.w.format == SRT {
-		label = len(cue.Speaker) + 2
+		label = utf8.RuneCountInString(cue.Speaker) + 2
 	}
 	cue.Text = strings.Join(wrap(strings.Join(j.text, " "), j.Line, label), "\n")
 	j.cue, j.text = nil, nil
@@ -141,21 +142,22 @@ func (j *Joiner) flush() error {
 ////////////////////////////////////////////////////////////////////////////////
 // PRIVATE FUNCTIONS
 
-// wrap returns the text as lines of words, each of at most the width,
-// unless it's one word which is longer, and the first with room for a
-// label of the length before it
+// wrap returns the text as lines of words, each of at most the width in
+// characters, unless it's one word which is longer, and the first with
+// room for a label of the length before it
 func wrap(text string, width, label int) []string {
 	var lines []string
 	var line string
-	used := label
+	used, length := label, 0
 	for _, word := range strings.Fields(text) {
+		n := utf8.RuneCountInString(word)
 		switch {
 		case line == "":
-			line = word
-		case used+len(line)+1+len(word) > width:
-			lines, line, used = append(lines, line), word, 0
+			line, length = word, n
+		case used+length+1+n > width:
+			lines, line, length, used = append(lines, line), word, n, 0
 		default:
-			line += " " + word
+			line, length = line+" "+word, length+1+n
 		}
 	}
 	return append(lines, line)

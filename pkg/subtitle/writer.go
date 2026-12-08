@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"io"
 	"strings"
+	"time"
 )
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -17,6 +18,13 @@ type Writer struct {
 	n      uint64 // The cues written
 	err    error  // The first error writing
 }
+
+////////////////////////////////////////////////////////////////////////////////
+// GLOBALS
+
+// UnknownDuration is how long a cue is shown when its end isn't after its
+// start, as a cue must be shown for a time
+const UnknownDuration = time.Second
 
 ////////////////////////////////////////////////////////////////////////////////
 // LIFECYCLE
@@ -37,8 +45,10 @@ func NewWriter(w io.Writer, format Format) (*Writer, error) {
 
 // Write writes the cue, unless it has no text. In SubRip, it's numbered in
 // turn, from one, and its speaker starts its text; in WebVTT, it has its
-// id, and its speaker is a voice, and the header is written before the
-// first cue. Its text is written with its markup, without empty lines.
+// id, unless the id has a line break or -->, and its speaker is a voice,
+// and the header is written before the first cue. A cue whose end isn't
+// after its start, such as one whose end isn't known, is shown for
+// UnknownDuration. Its text is written with its markup, without empty lines.
 // Returns the first error writing, which is returned again by each call
 // after it.
 func (w *Writer) Write(cue *Cue) error {
@@ -50,23 +60,24 @@ func (w *Writer) Write(cue *Cue) error {
 		return nil
 	}
 	w.n++
+	start, end := times(cue)
 	switch w.format {
 	case VTT:
 		if w.n == 1 {
 			w.printf("WEBVTT\n\n")
 		}
-		if id := strings.TrimSpace(cue.Id); id != "" && !strings.Contains(id, "-->") {
+		if id := strings.TrimSpace(cue.Id); id != "" && !strings.Contains(id, "-->") && !strings.ContainsAny(id, "\r\n") {
 			w.printf("%s\n", id)
 		}
 		if cue.Speaker != "" {
 			lines[0] = "<v " + cue.Speaker + ">" + lines[0]
 		}
-		w.printf("%s --> %s\n%s\n\n", timestamp(cue.Start, '.'), timestamp(max(cue.Start, cue.End), '.'), strings.Join(lines, "\n"))
+		w.printf("%s --> %s\n%s\n\n", timestamp(start, '.'), timestamp(end, '.'), strings.Join(lines, "\n"))
 	default:
 		if cue.Speaker != "" {
 			lines[0] = cue.Speaker + ": " + lines[0]
 		}
-		w.printf("%d\n%s --> %s\n%s\n\n", w.n, timestamp(cue.Start, ','), timestamp(max(cue.Start, cue.End), ','), strings.Join(lines, "\n"))
+		w.printf("%d\n%s --> %s\n%s\n\n", w.n, timestamp(start, ','), timestamp(end, ','), strings.Join(lines, "\n"))
 	}
 	return w.err
 }
@@ -94,6 +105,17 @@ func (w *Writer) printf(format string, args ...any) {
 
 ////////////////////////////////////////////////////////////////////////////////
 // PRIVATE FUNCTIONS
+
+// times returns when a cue is shown and hidden, in milliseconds, as it's
+// written, and is hidden UnknownDuration after it's shown when its end
+// isn't after its start
+func times(cue *Cue) (time.Duration, time.Duration) {
+	start, end := max(cue.Start, 0).Round(time.Millisecond), cue.End.Round(time.Millisecond)
+	if end <= start {
+		end = start + UnknownDuration
+	}
+	return start, end
+}
 
 // textLines returns the lines of a cue's text, without the lines which are
 // empty, as a blank line ends a cue

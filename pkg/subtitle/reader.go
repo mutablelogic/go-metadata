@@ -31,6 +31,7 @@ type Reader struct {
 	cue     *Cue     // The cue being read, or nil
 	lines   []string // Its lines of text
 	id      string   // The line before a cue's timing, which is its id
+	skip    bool     // In a WebVTT block which isn't a cue, until a blank line
 }
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -108,6 +109,16 @@ func (r *Reader) Next() (*Cue, error) {
 		r.line++
 		text = strings.TrimRight(text, " \t\r")
 
+		// A WebVTT block which isn't a cue, a NOTE, STYLE or REGION, is
+		// skipped to the blank line which ends it, whatever is in it
+		if r.skip {
+			r.skip = strings.TrimSpace(text) != ""
+			continue
+		} else if r.format == VTT && r.cue == nil && r.id == "" && isBlock(text) {
+			r.skip = true
+			continue
+		}
+
 		switch start, end, ok := parseTiming(text); {
 		case ok:
 			// A cue's number is on the line before its timing, which is the
@@ -167,6 +178,14 @@ func (r *Reader) finish() *Cue {
 
 ////////////////////////////////////////////////////////////////////////////////
 // PRIVATE FUNCTIONS
+
+// isBlock returns true when the line starts a WebVTT block which isn't a
+// cue: a NOTE, STYLE or REGION
+func isBlock(line string) bool {
+	keyword, _, _ := strings.Cut(strings.TrimSpace(line), " ")
+	keyword, _, _ = strings.Cut(keyword, "\t")
+	return keyword == "NOTE" || keyword == "STYLE" || keyword == "REGION"
+}
 
 // parseTiming returns the start and end of a cue, from its timing, and
 // false when the line isn't one. The end is zero when it can't be read, or

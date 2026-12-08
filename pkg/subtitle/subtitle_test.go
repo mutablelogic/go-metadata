@@ -130,7 +130,7 @@ func Test_Writer_002(t *testing.T) {
 	assert.NoError(w.Write(&subtitle.Cue{Id: "intro", Start: ms(1500), End: ms(2000), Speaker: "Fred", Text: "Hello"}))
 	assert.NoError(w.Write(&subtitle.Cue{Start: ms(3000), Text: "Bye"}))
 	assert.NoError(w.Close())
-	assert.Equal("WEBVTT\n\nintro\n00:00:01.500 --> 00:00:02.000\n<v Fred>Hello\n\n00:00:03.000 --> 00:00:03.000\nBye\n\n", b.String())
+	assert.Equal("WEBVTT\n\nintro\n00:00:01.500 --> 00:00:02.000\n<v Fred>Hello\n\n00:00:03.000 --> 00:00:04.000\nBye\n\n", b.String())
 
 	b.Reset()
 	w, _ = subtitle.NewWriter(&b, subtitle.VTT)
@@ -416,4 +416,41 @@ type countWriter struct{ writes int }
 func (w *countWriter) Write([]byte) (int, error) {
 	w.writes++
 	return 0, errFail
+}
+
+func Test_Review_001(t *testing.T) {
+	// A WebVTT NOTE, STYLE or REGION block is skipped to its blank line,
+	// even with a timing in it
+	assert := check{t}
+	result, _ := cues(t, "WEBVTT\n\nNOTE\n00:00:01.000 --> 00:00:02.000\nA comment\n\nREGION\nid:fred\n\n00:00:03.000 --> 00:00:04.000\nHello\n")
+	assert.Equal([]subtitle.Cue{{Start: ms(3000), End: ms(4000), Text: "Hello"}}, result)
+
+	// But NOTE is a cue's text, and in SubRip, a cue's id
+	result, _ = cues(t, "NOTE\n00:00:03,000 --> 00:00:04,000\nNOTE\n")
+	assert.Equal([]subtitle.Cue{{Id: "NOTE", Start: ms(3000), End: ms(4000), Text: "NOTE"}}, result)
+}
+
+func Test_Review_002(t *testing.T) {
+	// A WebVTT id with a line break isn't written, and a cue whose end
+	// isn't after its start, once it's in milliseconds, is shown for
+	// UnknownDuration
+	assert := check{t}
+	var b strings.Builder
+	w, err := subtitle.NewWriter(&b, subtitle.VTT)
+	if err != nil {
+		t.Fatal(err)
+	}
+	assert.NoError(w.Write(&subtitle.Cue{Id: "intro\nsecondary", Start: ms(1000), End: ms(1000) + 400*time.Microsecond, Text: "Hello"}))
+	assert.NoError(w.Write(&subtitle.Cue{Id: "a\rb", Start: ms(5000), End: ms(4000), Text: "Bye"}))
+	assert.NoError(w.Close())
+	assert.Equal("WEBVTT\n\n00:00:01.000 --> 00:00:02.000\nHello\n\n00:00:05.000 --> 00:00:06.000\nBye\n\n", b.String())
+}
+
+func Test_Review_003(t *testing.T) {
+	// Text is counted in characters, not bytes, when cues are joined and
+	// their text wrapped
+	assert := check{t}
+	twenty := strings.Repeat("字", 20)
+	assert.Equal("1\n00:00:00,000 --> 00:00:02,000\n"+twenty+" "+twenty+"\n\n",
+		subtitles(t, subtitle.SRT, segment(0, 1, "", twenty), segment(1, 2, "", twenty)))
 }
