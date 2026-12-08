@@ -290,7 +290,7 @@ text.
 The formats which go-metadata reads are also packages of their own, in `pkg/`, which can be
 used without it, such as [`pkg/eml`](https://pkg.go.dev/github.com/mutablelogic/go-metadata/pkg/eml) for email messages, [`pkg/mbox`](https://pkg.go.dev/github.com/mutablelogic/go-metadata/pkg/mbox)
 for mailboxes, [`pkg/ical`](https://pkg.go.dev/github.com/mutablelogic/go-metadata/pkg/ical) and [`pkg/vcard`](https://pkg.go.dev/github.com/mutablelogic/go-metadata/pkg/vcard) for calendars and
-contacts, [`pkg/rtf`](https://pkg.go.dev/github.com/mutablelogic/go-metadata/pkg/rtf), [`pkg/postscript`](https://pkg.go.dev/github.com/mutablelogic/go-metadata/pkg/postscript),
+contacts, [`pkg/subtitle`](https://pkg.go.dev/github.com/mutablelogic/go-metadata/pkg/subtitle) for SubRip and WebVTT subtitles, which it also writes, [`pkg/rtf`](https://pkg.go.dev/github.com/mutablelogic/go-metadata/pkg/rtf), [`pkg/postscript`](https://pkg.go.dev/github.com/mutablelogic/go-metadata/pkg/postscript),
 [`pkg/iwork`](https://pkg.go.dev/github.com/mutablelogic/go-metadata/pkg/iwork), [`pkg/exif`](https://pkg.go.dev/github.com/mutablelogic/go-metadata/pkg/exif), [`pkg/xmp`](https://pkg.go.dev/github.com/mutablelogic/go-metadata/pkg/xmp),
 [`pkg/tmdb`](https://pkg.go.dev/github.com/mutablelogic/go-metadata/pkg/tmdb), [`pkg/acoustid`](https://pkg.go.dev/github.com/mutablelogic/go-metadata/pkg/acoustid) and
 [`pkg/chromaprint`](https://pkg.go.dev/github.com/mutablelogic/go-metadata/pkg/chromaprint).

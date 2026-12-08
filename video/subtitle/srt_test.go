@@ -132,3 +132,36 @@ func Test_srt_005(t *testing.T) {
 		}
 	}
 }
+
+func Test_vtt_001(t *testing.T) {
+	// WebVTT subtitles are subtitles too: .vtt is their type, their cues
+	// are paragraphs, with their speakers, and their language is from
+	// their name
+	const vtt = "WEBVTT\n\nNOTE Not a cue\n\nintro\n00:01.000 --> 00:02.500 align:start\n<v Fred>Hello &amp; <b>welcome</b>\n\n00:03.000 --> 00:04.000\nBye\n"
+	contentType, _, err := metadata.ContentType(namedReader{strings.NewReader(vtt), "film.vtt"})
+	if err != nil || contentType != "text/vtt" {
+		t.Fatalf("expected text/vtt, got %q %v", contentType, err)
+	}
+	_, meta, err := metadata.Extract(context.Background(), namedReader{strings.NewReader(vtt), "Film.fr.vtt"}, metadata.WithContentType("text/vtt"), metadata.WithNamespace(metadata.MarkdownNamespace), metadata.WithRange(":"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]string{}
+	for _, m := range meta {
+		got[m.NS()+":"+m.Key()] = m.Value()
+	}
+	if want := "**1 · 00:00:01 → 00:00:02** Fred: Hello & welcome\n\n**2 · 00:00:03 → 00:00:04** Bye\n"; got["markdown:body"] != want {
+		t.Errorf("got %q, want %q", got["markdown:body"], want)
+	}
+	_, meta, err = metadata.Extract(context.Background(), namedReader{strings.NewReader(vtt), "Film.fr.vtt"}, metadata.WithContentType("text/vtt"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	got = map[string]string{}
+	for _, m := range meta {
+		got[m.NS()+":"+m.Key()] = m.Value()
+	}
+	if got["dc:language"] != "fr" || got["dc:title"] != "Film" || got["metadata:kind"] != "subtitles" {
+		t.Errorf("got %v", got)
+	}
+}
