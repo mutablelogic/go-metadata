@@ -1,6 +1,7 @@
 // Package subtitle reads and writes subtitles, in SubRip, .srt, or WebVTT,
-// .vtt, format, as cues: text shown from a start to an end time, and who
-// speaks it.
+// .vtt, format, as cues: text shown from a start to an end time, who
+// speaks it, and its language. WebVTT marks a cue in another language than
+// the subtitles' with a language span, and can have comments, as NOTEs.
 //
 // A Reader reads the cues of either format, a cue at a time, or Parse
 // reads them all, and a Writer writes them. A Joiner joins short cues,
