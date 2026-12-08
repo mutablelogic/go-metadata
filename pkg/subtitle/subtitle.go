@@ -1,6 +1,7 @@
 package subtitle
 
 import (
+	"errors"
 	"fmt"
 	"regexp"
 	"strings"
@@ -38,6 +39,9 @@ const (
 	// ContentTypeVTT is the content type of WebVTT subtitles
 	ContentTypeVTT = "text/vtt"
 )
+
+// ErrFormat is the error of a format which isn't SRT or VTT
+var ErrFormat = errors.New("invalid subtitle format")
 
 // reMarkup matches the markup of a cue's text: HTML-like tags, such as <i>
 // and <font color="...">, and ASS override tags, such as {\an8}

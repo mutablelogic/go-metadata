@@ -36,6 +36,13 @@ var markdownEscapes = strings.NewReplacer(
 // LIFECYCLE
 
 func init() {
+	// Subtitles are text, so their extensions refine content sniffed as text
+	for ext, contentType := range map[string]string{".srt": subtitle.ContentTypeSRT, ".vtt": subtitle.ContentTypeVTT} {
+		if err := metadata.AddTextExtensionType(ext, contentType); err != nil {
+			panic(err)
+		}
+	}
+
 	// The kind of SubRip subtitles, their language and what they're for,
 	// from their name, a hint of their Markdown, when they have a cue, and
 	// their cues as Markdown, only when the markdown namespace is requested

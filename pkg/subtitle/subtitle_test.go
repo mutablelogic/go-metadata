@@ -9,7 +9,6 @@ import (
 	"time"
 
 	// Packages
-	metadata "github.com/mutablelogic/go-metadata"
 	subtitle "github.com/mutablelogic/go-metadata/pkg/subtitle"
 )
 
@@ -139,7 +138,7 @@ func Test_Writer_002(t *testing.T) {
 	assert.Equal("WEBVTT\n\n", b.String())
 
 	_, err = subtitle.NewWriter(&b, "ass")
-	assert.ErrorIs(err, metadata.ErrBadParameter)
+	assert.ErrorIs(err, subtitle.ErrFormat)
 	assert.Equal("text/vtt", subtitle.VTT.ContentType())
 	assert.Equal("application/x-subrip", subtitle.SRT.ContentType())
 }

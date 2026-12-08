@@ -5,4 +5,7 @@
 // A Reader reads the cues of either format, a cue at a time, and a Writer
 // writes them. A Joiner joins short cues, such as the segments of a
 // transcription, into cues which are easier to read, as it writes them.
+//
+// It doesn't depend on go-metadata: the video/subtitle package registers
+// the extensions of subtitles, and their handler.
 package subtitle

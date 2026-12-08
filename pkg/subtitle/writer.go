@@ -4,9 +4,6 @@ import (
 	"fmt"
 	"io"
 	"strings"
-
-	// Packages
-	metadata "github.com/mutablelogic/go-metadata"
 )
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -25,13 +22,13 @@ type Writer struct {
 // LIFECYCLE
 
 // NewWriter returns a writer of subtitles to w, in the format, or an error
-// when it isn't SRT or VTT
+// wrapping ErrFormat when it isn't SRT or VTT
 func NewWriter(w io.Writer, format Format) (*Writer, error) {
 	switch format {
 	case SRT, VTT:
 		return &Writer{w: w, format: format}, nil
 	default:
-		return nil, metadata.ErrBadParameter.Withf("invalid subtitle format %q", format)
+		return nil, fmt.Errorf("%w: %q", ErrFormat, format)
 	}
 }
 
