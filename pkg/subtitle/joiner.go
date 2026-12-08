@@ -12,7 +12,8 @@ import (
 
 // Joiner joins short cues, such as the segments of a transcription, into
 // cues which are easier to read, and writes them. A cue is joined with the
-// next, in turn, until the next is spoken by another speaker, or starts
+// next, in turn, until the next is spoken by another speaker, or in another
+// language, or starts
 // after a pause, or would make the cue too long, or have too much text, to
 // read. A joined cue's text is wrapped into lines, with its speaker's
 // label in SubRip, where it's shown.
@@ -100,7 +101,7 @@ func (j *Joiner) Add(cue *Cue) error {
 		}
 	}
 	if j.cue == nil {
-		j.cue = &Cue{Start: cue.Start, End: cue.End, Speaker: cue.Speaker}
+		j.cue = &Cue{Start: cue.Start, End: cue.End, Speaker: cue.Speaker, Language: cue.Language}
 	}
 	j.text = append(j.text, text)
 	j.cue.End = max(j.cue.End, cue.End)
@@ -122,10 +123,12 @@ func (j *Joiner) Close() error {
 // PRIVATE METHODS
 
 // joins returns true when the cue, with its text, joins the cue being
-// joined: when it's spoken by the same speaker, without a pause, and the
+// joined: when it's spoken by the same speaker, in the same language,
+// without a pause, and the
 // joined cue isn't too long, and hasn't too many characters
 func (j *Joiner) joins(cue *Cue, text string) bool {
 	return cue.Speaker == j.cue.Speaker &&
+		cue.Language == j.cue.Language &&
 		cue.Start-j.cue.End < j.Pause &&
 		cue.End-j.cue.Start <= j.Max &&
 		utf8.RuneCountInString(j.joined(append(j.text[:len(j.text):len(j.text)], text))) <= j.Chars

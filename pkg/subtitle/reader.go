@@ -56,6 +56,10 @@ var reNumber = regexp.MustCompile(`^\s*\d+\s*$`)
 // <v Fred> or <v.loud Fred>, and its end
 var reVoice = regexp.MustCompile(`^<v(?:\.[^\s>]*)?\s+([^>]*)>`)
 
+// reLanguage matches a WebVTT language span, which starts a cue's text,
+// after its voice, such as <lang fr> or <lang.loud en-GB>
+var reLanguage = regexp.MustCompile(`^<lang(?:\.[^\s>]*)?\s+([^\s>]+)\s*>`)
+
 ////////////////////////////////////////////////////////////////////////////////
 // LIFECYCLE
 
@@ -158,7 +162,7 @@ func (r *Reader) Next() (*Cue, error) {
 ////////////////////////////////////////////////////////////////////////////////
 // PRIVATE METHODS
 
-// finish returns the cue being read, with its text and speaker, or nil when
+// finish returns the cue being read, with its text, speaker and language, or nil when
 // there's none, or it has no text
 func (r *Reader) finish() *Cue {
 	cue, lines := r.cue, r.lines
@@ -171,6 +175,14 @@ func (r *Reader) finish() *Cue {
 		lines[0] = lines[0][len(match[0]):]
 		last := len(lines) - 1
 		lines[last] = strings.TrimSuffix(lines[last], "</v>")
+	}
+
+	// A language span is the cue's language, when it's around all its text
+	last := len(lines) - 1
+	if match := reLanguage.FindStringSubmatch(lines[0]); match != nil && strings.HasSuffix(lines[last], "</lang>") && strings.Count(strings.Join(lines, "\n"), "<lang") == 1 {
+		cue.Language = match[1]
+		lines[0] = lines[0][len(match[0]):]
+		lines[last] = strings.TrimSuffix(lines[last], "</lang>")
 	}
 	cue.Text = strings.Join(lines, "\n")
 	return cue

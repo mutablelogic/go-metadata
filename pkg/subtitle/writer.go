@@ -11,12 +11,19 @@ import (
 // TYPES
 
 // Writer writes cues as subtitles, in SubRip or WebVTT format, a cue at a
-// time, which the Reader reads as they were written
+// time, which the Reader reads as they were written.
+//
+// Language is the language of the subtitles, such as en, or empty. In
+// WebVTT, a cue in another language has its text in a language span, such
+// as <lang fr>, so it's marked where the language changes. It can be
+// changed before the first cue is written.
 type Writer struct {
-	w      io.Writer
-	format Format
-	n      uint64 // The cues written
-	err    error  // The first error writing
+	w        io.Writer
+	format   Format
+	n        uint64 // The cues written
+	header   bool   // The WebVTT header is written
+	err      error  // The first error writing
+	Language string
 }
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -63,11 +70,13 @@ func (w *Writer) Write(cue *Cue) error {
 	start, end := times(cue)
 	switch w.format {
 	case VTT:
-		if w.n == 1 {
-			w.printf("WEBVTT\n\n")
-		}
+		w.writeHeader()
 		if id := strings.TrimSpace(cue.Id); id != "" && !strings.Contains(id, "-->") && !strings.ContainsAny(id, "\r\n") {
 			w.printf("%s\n", id)
+		}
+		if language := cue.Language; language != w.Language && isLanguage(language) {
+			lines[0] = "<lang " + language + ">" + lines[0]
+			lines[len(lines)-1] += "</lang>"
 		}
 		if cue.Speaker != "" {
 			lines[0] = "<v " + cue.Speaker + ">" + lines[0]
@@ -82,18 +91,48 @@ func (w *Writer) Write(cue *Cue) error {
 	return w.err
 }
 
-// Close writes the WebVTT header, when no cue was written, so the
-// subtitles are valid without any, and returns the first error writing. It
-// doesn't close the writer the subtitles were written to.
+// Note writes a comment, between the cues, in WebVTT, as a NOTE, which
+// isn't shown, and which the Reader skips. Its empty lines are left out,
+// as a blank line ends it, and --> is written as ->, which a NOTE can't
+// have. SubRip has no comments, so it isn't written. Returns the first
+// error writing.
+func (w *Writer) Note(text string) error {
+	if w.err != nil || w.format != VTT {
+		return w.err
+	}
+	lines := textLines(strings.ReplaceAll(text, "-->", "->"))
+	if len(lines) == 0 {
+		return nil
+	}
+	w.writeHeader()
+	if len(lines) == 1 {
+		w.printf("NOTE %s\n\n", strings.TrimSpace(lines[0]))
+	} else {
+		w.printf("NOTE\n%s\n\n", strings.Join(lines, "\n"))
+	}
+	return w.err
+}
+
+// Close writes the WebVTT header, when nothing was written, so the
+// subtitles are valid without any cues, and returns the first error
+// writing. It doesn't close the writer the subtitles were written to.
 func (w *Writer) Close() error {
-	if w.format == VTT && w.n == 0 {
-		w.printf("WEBVTT\n\n")
+	if w.format == VTT {
+		w.writeHeader()
 	}
 	return w.err
 }
 
 ////////////////////////////////////////////////////////////////////////////////
 // PRIVATE METHODS
+
+// writeHeader writes the WebVTT header, unless it's written
+func (w *Writer) writeHeader() {
+	if !w.header {
+		w.header = true
+		w.printf("WEBVTT\n\n")
+	}
+}
 
 // printf writes to the writer, unless a write has failed, keeping the first
 // error
@@ -115,6 +154,12 @@ func times(cue *Cue) (time.Duration, time.Duration) {
 		end = start + UnknownDuration
 	}
 	return start, end
+}
+
+// isLanguage returns true when the language can be written in a language
+// span: it isn't empty, and has no whitespace or markup
+func isLanguage(language string) bool {
+	return language != "" && !strings.ContainsAny(language, " \t\r\n<>&/")
 }
 
 // textLines returns the lines of a cue's text, without the lines which are

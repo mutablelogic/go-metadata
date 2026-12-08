@@ -484,3 +484,64 @@ func Test_Joiner_002(t *testing.T) {
 	forty := strings.Repeat("字", 40)
 	assert.Equal(2, strings.Count(join(segment(0, 1, "", forty), segment(1, 2, "", forty), segment(2, 3, "", "字字字字字")), " --> "))
 }
+
+func Test_Writer_005(t *testing.T) {
+	// In WebVTT, a cue in another language than the subtitles' has its text
+	// in a language span, which is read as its language, and notes are
+	// written between cues, and skipped when they're read
+	assert := check{t}
+	var b strings.Builder
+	w, err := subtitle.NewWriter(&b, subtitle.VTT)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w.Language = "en"
+	assert.NoError(w.Note("language: en\n\nmodel: one --> two"))
+	assert.NoError(w.Write(&subtitle.Cue{Start: ms(1000), End: ms(2000), Language: "en", Text: "Hello"}))
+	assert.NoError(w.Write(&subtitle.Cue{Start: ms(2000), End: ms(3000), Speaker: "Fred", Language: "fr", Text: "Bonjour\nà tous"}))
+	assert.NoError(w.Note("switched"))
+	assert.NoError(w.Write(&subtitle.Cue{Start: ms(3000), End: ms(4000), Language: "bad tag", Text: "Bye"}))
+	assert.NoError(w.Note(" \n"))
+	assert.NoError(w.Close())
+	assert.Equal("WEBVTT\n\nNOTE\nlanguage: en\nmodel: one -> two\n\n"+
+		"00:00:01.000 --> 00:00:02.000\nHello\n\n"+
+		"00:00:02.000 --> 00:00:03.000\n<v Fred><lang fr>Bonjour\nà tous</lang>\n\n"+
+		"NOTE switched\n\n"+
+		"00:00:03.000 --> 00:00:04.000\nBye\n\n", b.String())
+
+	result, _ := cues(t, b.String())
+	if assert.Len(result, 3) {
+		assert.Equal("", result[0].Language)
+		assert.Equal(subtitle.Cue{Start: ms(2000), End: ms(3000), Speaker: "Fred", Language: "fr", Text: "Bonjour\nà tous"}, result[1])
+		assert.Equal("", result[2].Language)
+	}
+
+	// A span which isn't around all the text is left in it
+	result, _ = cues(t, "WEBVTT\n\n00:00:01.000 --> 00:00:02.000\n<lang fr>Bonjour</lang> and <lang de>Hallo</lang>\n")
+	if assert.Len(result, 1) {
+		assert.Equal("", result[0].Language)
+		assert.Equal("Bonjour and Hallo", result[0].PlainText())
+	}
+
+	// SubRip has no notes or language spans
+	b.Reset()
+	w, _ = subtitle.NewWriter(&b, subtitle.SRT)
+	assert.NoError(w.Note("hidden"))
+	assert.NoError(w.Write(&subtitle.Cue{Start: ms(1000), End: ms(2000), Language: "fr", Text: "Bonjour"}))
+	assert.NoError(w.Close())
+	assert.Equal("1\n00:00:01,000 --> 00:00:02,000\nBonjour\n\n", b.String())
+}
+
+func Test_Joiner_003(t *testing.T) {
+	// A cue in another language isn't joined
+	assert := check{t}
+	var b strings.Builder
+	w, _ := subtitle.NewWriter(&b, subtitle.VTT)
+	w.Language = "en"
+	j := subtitle.NewJoiner(w)
+	assert.NoError(j.Add(&subtitle.Cue{Start: ms(0), End: ms(1000), Language: "en", Text: "Hello"}))
+	assert.NoError(j.Add(&subtitle.Cue{Start: ms(1000), End: ms(2000), Language: "fr", Text: "Bonjour"}))
+	assert.NoError(j.Add(&subtitle.Cue{Start: ms(2000), End: ms(3000), Language: "fr", Text: "à tous"}))
+	assert.NoError(j.Close())
+	assert.Equal("WEBVTT\n\n00:00:00.000 --> 00:00:01.000\nHello\n\n00:00:01.000 --> 00:00:03.000\n<lang fr>Bonjour à tous</lang>\n\n", b.String())
+}

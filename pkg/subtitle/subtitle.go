@@ -17,11 +17,12 @@ type Format string
 // Cue is a subtitle: its text, shown from its start to its end, from the
 // start of the media
 type Cue struct {
-	Id      string        // The cue's number in SubRip, or its identifier in WebVTT, or empty
-	Start   time.Duration // When it's shown
-	End     time.Duration // When it's hidden, or zero when it isn't known
-	Speaker string        // Who speaks it, from a WebVTT voice, or empty
-	Text    string        // Its lines, with their markup, such as <i>
+	Id       string        // The cue's number in SubRip, or its identifier in WebVTT, or empty
+	Start    time.Duration // When it's shown
+	End      time.Duration // When it's hidden, or zero when it isn't known
+	Speaker  string        // Who speaks it, from a WebVTT voice, or empty
+	Language string        // Its language, such as fr, from a WebVTT language span around its text, or empty
+	Text     string        // Its lines, with their markup, such as <i>
 }
 
 ////////////////////////////////////////////////////////////////////////////////
