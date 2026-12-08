@@ -1,6 +1,7 @@
 package subtitle
 
 import (
+	"io"
 	"strings"
 	"time"
 )
@@ -12,11 +13,13 @@ import (
 // cues which are easier to read, and writes them. A cue is joined with the
 // next, in turn, until the next is spoken by another speaker, or starts
 // after a pause, or would make the cue too long, or have too much text, to
-// read. A joined cue's text is wrapped into lines.
+// read. A joined cue's text is wrapped into lines, with its speaker's
+// label in SubRip, where it's shown.
 type Joiner struct {
 	w     *Writer
 	cue   *Cue     // The cue being joined, or nil
 	text  []string // Its text, a part for each cue joined
+	err   error    // The first error writing
 	Pause time.Duration
 	Max   time.Duration
 	Chars int
@@ -43,12 +46,36 @@ func NewJoiner(w *Writer) *Joiner {
 }
 
 ////////////////////////////////////////////////////////////////////////////////
+// PUBLIC FUNCTIONS
+
+// Write writes the segments, such as those of a transcription, as
+// subtitles in the format, joined into cues as a Joiner joins them, or
+// returns an error wrapping ErrFormat when the format isn't SRT or VTT
+func Write(w io.Writer, format Format, segments []Cue) error {
+	writer, err := NewWriter(w, format)
+	if err != nil {
+		return err
+	}
+	joiner := NewJoiner(writer)
+	for i := range segments {
+		if err := joiner.Add(&segments[i]); err != nil {
+			return err
+		}
+	}
+	return joiner.Close()
+}
+
+////////////////////////////////////////////////////////////////////////////////
 // PUBLIC METHODS
 
 // Add joins the cue to the cue being joined, or writes that, and starts
 // another, when the cue isn't joined with it. A cue without text is
-// skipped. Returns the error writing a cue.
+// skipped. Returns the first error writing a cue, which is returned again
+// by each call after it.
 func (j *Joiner) Add(cue *Cue) error {
+	if j.err != nil {
+		return j.err
+	}
 	text := strings.Join(strings.Fields(cue.Text), " ")
 	if text == "" {
 		return nil
@@ -69,7 +96,9 @@ func (j *Joiner) Add(cue *Cue) error {
 // Close writes the cue being joined, and closes the writer, returning the
 // first error writing
 func (j *Joiner) Close() error {
-	if err := j.flush(); err != nil {
+	if j.err != nil {
+		return j.err
+	} else if err := j.flush(); err != nil {
 		return err
 	}
 	return j.w.Close()
@@ -92,31 +121,39 @@ func (j *Joiner) joins(cue *Cue, text string) bool {
 		length <= j.Chars
 }
 
-// flush writes the cue being joined, with its text wrapped into lines
+// flush writes the cue being joined, with its text wrapped into lines,
+// with room for its speaker's label on the first, in SubRip
 func (j *Joiner) flush() error {
 	if j.cue == nil {
 		return nil
 	}
 	cue := j.cue
-	cue.Text = strings.Join(wrap(strings.Join(j.text, " "), j.Line), "\n")
+	label := 0
+	if cue.Speaker != "" && j.w.format == SRT {
+		label = len(cue.Speaker) + 2
+	}
+	cue.Text = strings.Join(wrap(strings.Join(j.text, " "), j.Line, label), "\n")
 	j.cue, j.text = nil, nil
-	return j.w.Write(cue)
+	j.err = j.w.Write(cue)
+	return j.err
 }
 
 ////////////////////////////////////////////////////////////////////////////////
 // PRIVATE FUNCTIONS
 
 // wrap returns the text as lines of words, each of at most the width,
-// unless it's one word which is longer
-func wrap(text string, width int) []string {
+// unless it's one word which is longer, and the first with room for a
+// label of the length before it
+func wrap(text string, width, label int) []string {
 	var lines []string
 	var line string
+	used := label
 	for _, word := range strings.Fields(text) {
 		switch {
 		case line == "":
 			line = word
-		case len(line)+1+len(word) > width:
-			lines, line = append(lines, line), word
+		case used+len(line)+1+len(word) > width:
+			lines, line, used = append(lines, line), word, 0
 		default:
 			line += " " + word
 		}

@@ -213,8 +213,8 @@ func Test_Joiner_001(t *testing.T) {
 		{Id: "1", Start: 0, End: ms(2000), Text: "Hello there"},
 		{Id: "2", Start: ms(2000), End: ms(3000), Text: "Fred: Hi"},
 		{Id: "3", Start: ms(4000), End: ms(5000), Text: "Fred: Yes"},
-		{Id: "4", Start: ms(5000), End: ms(12000), Text: "Fred: No word word word word word word word word\nword"},
-		{Id: "5", Start: ms(12000), End: ms(13000), Text: "Fred: more more more more more more more more"},
+		{Id: "4", Start: ms(5000), End: ms(12000), Text: "Fred: No word word word word word word\nword word word"},
+		{Id: "5", Start: ms(12000), End: ms(13000), Text: "Fred: more more more more more more more\nmore"},
 	}, result)
 }
 
@@ -278,3 +278,142 @@ var errFail = errors.New("fail")
 type failWriter struct{}
 
 func (failWriter) Write([]byte) (int, error) { return 0, errFail }
+
+///////////////////////////////////////////////////////////////////////////////
+// TESTS FROM GO-LLM'S AND THE PARSER'S COPIES
+
+// seconds returns the seconds as a duration
+func seconds(value float64) time.Duration {
+	return time.Duration(value * float64(time.Second))
+}
+
+// segment returns a segment, from when to when, in seconds, with its text,
+// spoken by the speaker
+func segment(start, end float64, speaker, text string) subtitle.Cue {
+	return subtitle.Cue{Start: seconds(start), End: seconds(end), Speaker: speaker, Text: text}
+}
+
+// subtitles returns the segments, joined, as subtitles in the format
+func subtitles(t *testing.T, format subtitle.Format, segments ...subtitle.Cue) string {
+	t.Helper()
+	var b strings.Builder
+	if err := subtitle.Write(&b, format, segments); err != nil {
+		t.Fatal(err)
+	}
+	return b.String()
+}
+
+func Test_Write_001(t *testing.T) {
+	assert := check{t}
+
+	// Segments close together, by a speaker, are a cue, numbered, until a
+	// silence
+	assert.Equal("1\n00:00:00,000 --> 00:00:03,500\nHello, world. This is a test.\n\n"+
+		"2\n00:00:05,000 --> 00:01:05,250\nThe end.\n\n",
+		subtitles(t, subtitle.SRT, segment(0, 1.3, "", "Hello, world."), segment(1.6, 3.5, "", " This is a test."), segment(5, 65.25, "", "The end.")))
+
+	// WebVTT is after a header, without numbers, with a full stop for the
+	// milliseconds, and an hour, and the header is written without cues
+	assert.Equal("WEBVTT\n\n00:00:00.000 --> 00:00:01.300\nHello.\n\n01:00:00.000 --> 01:00:01.000\nLater.\n\n",
+		subtitles(t, subtitle.VTT, segment(0, 1.3, "", "Hello."), segment(3600, 3601, "", "Later.")))
+	assert.Equal("WEBVTT\n\n", subtitles(t, subtitle.VTT))
+	assert.Equal("", subtitles(t, subtitle.SRT))
+}
+
+func Test_Write_002(t *testing.T) {
+	// A cue ends when the speaker changes, and is labelled with them, and
+	// the label is wrapped with the text, in SubRip, where it's shown
+	assert := check{t}
+	assert.Equal("1\n00:00:00,000 --> 00:00:01,000\nA: Hello.\n\n2\n00:00:01,000 --> 00:00:02,000\nB: Hi.\n\n",
+		subtitles(t, subtitle.SRT, segment(0, 1, "A", "Hello."), segment(1, 2, "B", "Hi.")))
+	assert.Equal("WEBVTT\n\n00:00:00.000 --> 00:00:01.000\n<v A>Hello.\n\n00:00:01.000 --> 00:00:02.000\n<v B>Hi.\n\n",
+		subtitles(t, subtitle.VTT, segment(0, 1, "A", "Hello."), segment(1, 2, "B", "Hi.")))
+	for _, line := range strings.Split(subtitles(t, subtitle.SRT, segment(0, 3, "speaker_1", "The quick brown fox jumps over the lazy dog.")), "\n") {
+		if len(line) > subtitle.DefaultLine {
+			t.Errorf("line longer than %d: %q", subtitle.DefaultLine, line)
+		}
+	}
+}
+
+func Test_Write_003(t *testing.T) {
+	// A cue ends before it's longer than seven seconds, or has too much
+	// text, but a segment isn't split, and empty segments are skipped
+	assert := check{t}
+	assert.Equal(3, strings.Count(subtitles(t, subtitle.SRT, segment(0, 4, "", "One."), segment(4, 7.5, "", "Two."), segment(8, 20, "", "Three, which is long.")), " --> "))
+	text := strings.Repeat("word ", 9)
+	assert.Equal(2, strings.Count(subtitles(t, subtitle.SRT, segment(0, 1, "", text), segment(1, 2, "", text)), " --> "))
+	assert.Equal(1, strings.Count(subtitles(t, subtitle.SRT, segment(0, 1, "", "One."), segment(1, 2, "", " ")), " --> "))
+}
+
+func Test_Write_004(t *testing.T) {
+	// A cue's text is lines of at most 42 characters, unless a word is
+	// longer
+	assert := check{t}
+	assert.Equal("1\n00:00:00,000 --> 00:00:03,000\nThe quick brown fox jumps over the lazy\ndog, and then the quick brown fox sleeps.\n\n",
+		subtitles(t, subtitle.SRT, segment(0, 3, "", "The quick brown fox jumps over the lazy dog, and then the quick brown fox sleeps.")))
+	assert.Equal("1\n00:00:00,000 --> 00:00:01,000\n"+strings.Repeat("a", 50)+"\nb\n\n",
+		subtitles(t, subtitle.SRT, segment(0, 1, "", strings.Repeat("a", 50)+" b")))
+}
+
+func Test_Write_005(t *testing.T) {
+	// A format which isn't SRT or VTT is an error, and a write which fails
+	// is returned, and nothing more is written, from Add once a cue can't
+	// be written, and from Close
+	assert := check{t}
+	var b strings.Builder
+	assert.ErrorIs(subtitle.Write(&b, "ass", nil), subtitle.ErrFormat)
+
+	w := &countWriter{}
+	assert.ErrorIs(subtitle.Write(w, subtitle.SRT, []subtitle.Cue{segment(0, 1, "", "Hello."), segment(5, 6, "", "Goodbye.")}), errFail)
+	assert.Equal(1, w.writes)
+	assert.ErrorIs(subtitle.Write(&countWriter{}, subtitle.VTT, nil), errFail)
+
+	w = &countWriter{}
+	writer, err := subtitle.NewWriter(w, subtitle.SRT)
+	if err != nil {
+		t.Fatal(err)
+	}
+	j := subtitle.NewJoiner(writer)
+	assert.NoError(j.Add(&subtitle.Cue{Start: 0, End: seconds(1), Text: "Hello."}))
+	assert.ErrorIs(j.Add(&subtitle.Cue{Start: seconds(5), End: seconds(6), Text: "Goodbye."}), errFail)
+	assert.ErrorIs(j.Add(&subtitle.Cue{Start: seconds(10), End: seconds(11), Text: "Again."}), errFail)
+	assert.ErrorIs(j.Close(), errFail)
+	assert.Equal(1, w.writes)
+}
+
+func Test_Parse_001(t *testing.T) {
+	// Subtitles which are written are read as they were, and a byte order
+	// mark, CRLF, lines, a position after the times, a period for a comma,
+	// no blank line at the end, and a cue without text, which is skipped
+	assert := check{t}
+	var b strings.Builder
+	if err := subtitle.Write(&b, subtitle.SRT, []subtitle.Cue{segment(0, 1.5, "", "Hello."), segment(3, 4.25, "", "Goodbye.")}); err != nil {
+		t.Fatal(err)
+	}
+	result, err := subtitle.Parse(strings.NewReader(b.String()))
+	assert.NoError(err)
+	assert.Equal([]subtitle.Cue{
+		{Id: "1", Start: 0, End: ms(1500), Text: "Hello."},
+		{Id: "2", Start: ms(3000), End: ms(4250), Text: "Goodbye."},
+	}, result)
+
+	result, err = subtitle.Parse(strings.NewReader("\uFEFF1\r\n01:02:03,004 --> 01:02:05,600 X1:0\r\nTwo\r\nlines\r\n\r\n2\r\n01:02:06.5 --> 01:02:07.25\r\n\r\n3\r\n01:02:08,000 --> 01:02:09,000\r\nLast"))
+	assert.NoError(err)
+	base := time.Hour + 2*time.Minute
+	assert.Equal([]subtitle.Cue{
+		{Id: "1", Start: base + ms(3004), End: base + ms(5600), Text: "Two\nlines"},
+		{Id: "3", Start: base + ms(8000), End: base + ms(9000), Text: "Last"},
+	}, result)
+
+	result, err = subtitle.Parse(strings.NewReader(""))
+	assert.NoError(err)
+	assert.Len(result, 0)
+}
+
+// countWriter is a writer whose writes fail, counting them
+type countWriter struct{ writes int }
+
+func (w *countWriter) Write([]byte) (int, error) {
+	w.writes++
+	return 0, errFail
+}

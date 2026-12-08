@@ -2,6 +2,7 @@ package subtitle
 
 import (
 	"bufio"
+	"errors"
 	"io"
 	"regexp"
 	"strconv"
@@ -62,6 +63,25 @@ func NewReader(r io.Reader) *Reader {
 	scanner := bufio.NewScanner(utf16Reader(r))
 	scanner.Buffer(make([]byte, 0, 64*1024), MaxLineSize)
 	return &Reader{scanner: scanner, format: SRT}
+}
+
+////////////////////////////////////////////////////////////////////////////////
+// PUBLIC FUNCTIONS
+
+// Parse returns the cues of the subtitles, in SubRip or WebVTT format, in
+// the order they're in, as a Reader reads them
+func Parse(r io.Reader) ([]Cue, error) {
+	var cues []Cue
+	reader := NewReader(r)
+	for {
+		cue, err := reader.Next()
+		if errors.Is(err, io.EOF) {
+			return cues, nil
+		} else if err != nil {
+			return nil, err
+		}
+		cues = append(cues, *cue)
+	}
 }
 
 ////////////////////////////////////////////////////////////////////////////////
