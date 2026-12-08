@@ -80,14 +80,18 @@ func Write(w io.Writer, format Format, segments []Cue) error {
 
 // Add joins the cue to the cue being joined, or writes that, and starts
 // another, when the cue isn't joined with it. A cue without text is
-// skipped. Returns the first error writing a cue, which is returned again
-// by each call after it.
+// skipped, but without a separator, its whitespace is kept between the
+// texts it's between, in the cue being joined. Returns the first error
+// writing a cue, which is returned again by each call after it.
 func (j *Joiner) Add(cue *Cue) error {
 	if j.err != nil {
 		return j.err
 	}
 	text := cue.Text
 	if strings.TrimSpace(text) == "" {
+		if j.Separator == "" && j.cue != nil && text != "" {
+			j.text = append(j.text, text)
+		}
 		return nil
 	}
 	if j.cue != nil && !j.joins(cue, text) {

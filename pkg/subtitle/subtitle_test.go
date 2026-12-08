@@ -476,6 +476,11 @@ func Test_Joiner_002(t *testing.T) {
 	}
 	assert.Equal("WEBVTT\n\n00:00:00.000 --> 00:00:03.000\nHello world!\n\n", join(segment(0, 1, "", " Hello"), segment(1, 2, "", "  world"), segment(2, 3, "", "!")))
 	assert.Equal("WEBVTT\n\n00:00:00.000 --> 00:00:02.000\n你好世界\n\n", join(segment(0, 1, "", "你好"), segment(1, 2, "", "世界")))
+
+	// A cue of whitespace is kept between texts, but doesn't start or end a
+	// cue, and isn't a cue
+	assert.Equal("WEBVTT\n\n00:00:00.000 --> 00:00:02.000\nHello world\n\n", join(segment(0, 1, "", "Hello"), segment(1, 1.5, "", " "), segment(1.5, 2, "", "world")))
+	assert.Equal("WEBVTT\n\n00:00:01.000 --> 00:00:02.000\nHello\n\n", join(segment(0, 1, "", " "), segment(1, 2, "", "Hello"), segment(2, 9, "", " ")))
 	forty := strings.Repeat("字", 40)
 	assert.Equal(2, strings.Count(join(segment(0, 1, "", forty), segment(1, 2, "", forty), segment(2, 3, "", "字字字字字")), " --> "))
 }
