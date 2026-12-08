@@ -454,3 +454,28 @@ func Test_Review_003(t *testing.T) {
 	assert.Equal("1\n00:00:00,000 --> 00:00:02,000\n"+twenty+" "+twenty+"\n\n",
 		subtitles(t, subtitle.SRT, segment(0, 1, "", twenty), segment(1, 2, "", twenty)))
 }
+
+func Test_Joiner_002(t *testing.T) {
+	// Without a separator, cues' texts are put together as they are, with
+	// their own spaces, or none, and then runs of whitespace are one space,
+	// and the text is trimmed, and characters are counted as they're joined
+	assert := check{t}
+	join := func(segments ...subtitle.Cue) string {
+		var b strings.Builder
+		w, err := subtitle.NewWriter(&b, subtitle.VTT)
+		if err != nil {
+			t.Fatal(err)
+		}
+		j := subtitle.NewJoiner(w)
+		j.Separator = ""
+		for i := range segments {
+			assert.NoError(j.Add(&segments[i]))
+		}
+		assert.NoError(j.Close())
+		return b.String()
+	}
+	assert.Equal("WEBVTT\n\n00:00:00.000 --> 00:00:03.000\nHello world!\n\n", join(segment(0, 1, "", " Hello"), segment(1, 2, "", "  world"), segment(2, 3, "", "!")))
+	assert.Equal("WEBVTT\n\n00:00:00.000 --> 00:00:02.000\n你好世界\n\n", join(segment(0, 1, "", "你好"), segment(1, 2, "", "世界")))
+	forty := strings.Repeat("字", 40)
+	assert.Equal(2, strings.Count(join(segment(0, 1, "", forty), segment(1, 2, "", forty), segment(2, 3, "", "字字字字字")), " --> "))
+}
